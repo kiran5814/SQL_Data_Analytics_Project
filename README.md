@@ -1,285 +1,55 @@
-# Adventure Works Sales Analytics Dashboard
+# Adventure Works sales and customer analytics
 
-## 📖 Project Overview
+**SQL Server · Power BI · DAX**
 
-This project presents a comprehensive Sales Analytics Solution built using SQL Server, Power BI, Power Query, and DAX. The solution transforms raw sales data into actionable business insights through interactive dashboards focused on executive performance, customer behavior, and product profitability.
+A single order can contain several products. This project separates sales lines from distinct orders to answer three questions. How much did customers spend per order? How much gross profit remained after product costs? Which products actually sold?
 
-The project follows a complete analytics workflow:
+![Executive sales dashboard](PowerBI/dashboards/Executive_Sales_Analysis.png)
 
-- Data Warehousing using SQL Server
-- Data Exploration and Business Analysis using SQL
-- Data Modeling using a Star Schema
-- Data Transformation using Power Query
-- KPI Development using DAX
-- Interactive Dashboard Development using Power BI
+[Power BI workbook](PowerBI/dashboards/SALES_DASHBOARD.pbix) · [SQL scripts](scripts) · [Source tables](datasets/raw_data) · [Project roadmap](docs/project_roadmap.png)
 
----
+## Results from the checked-in CSV files
 
-## 📑 Table of Contents
+| Measure | Result | Method |
+|---|---:|---|
+| Sales | $29,356,250 | Sum sales amount over 60,398 lines |
+| Orders | 27,659 | Count distinct order numbers |
+| Average order value | $1,061.36 | Sales divided by distinct orders |
+| Customers with sales | 18,484 | Distinct customer keys on sales lines |
+| Estimated gross profit | $11,685,757 | Sales less quantity × catalog cost per line |
+| Gross margin | 39.81% | Gross profit divided by sales |
 
-- [Project Overview](#-project-overview)
-- [Business Problem](#-business-problem)
-- [Project Roadmap](#project-roadmap)
-- [Technology Stack](#-technology-stack)
-- [Project Structure](#-project-structure)
-- [Data Model](#-data-model)
-- [SQL Analytics Implementation](#-sql-analytics-implementation)
-- [Dashboard Pages](#-dashboard-pages)
-- [Key DAX Measures](#-key-dax-measures)
-- [Business Value Delivered](#-business-value-delivered)
-- [Skills Demonstrated](#-skills-demonstrated)
-- [Author](#-author)
+**Scope matters.** The product dashboard image shows 271 products. The CSV snapshot has 295 catalog keys and 130 keys with sales. Treat the dashboard product count as unreconciled until its filters and model snapshot are checked. The estimates above use all rows, including 19 with missing order dates. The customer and product reporting scripts can exclude undated lines.
 
----
+## Explore the analysis
 
-## 🎯 Business Problem
+| Customer behavior | Product economics |
+|---|---|
+| [![Customer dashboard](PowerBI/dashboards/Customer_Analysis_Dashboard.png)](PowerBI/dashboards/Customer_Analysis_Dashboard.png) | [![Product dashboard](PowerBI/dashboards/Product_Performance_Analysis.png)](PowerBI/dashboards/Product_Performance_Analysis.png) |
+| [Customer report](scripts/12_report_customers.sql) groups spending and order frequency by customer. Recency uses the current date, so it changes as the sample ages. | [Product report](scripts/13_report_products.sql) groups sales and customers by product. Compare volume with margin before prioritizing a category. |
 
-Organizations generate large volumes of transactional sales data but often lack a centralized analytics solution to answer critical business questions such as:
+Start with [ranking](scripts/06_ranking_analysis.sql), then examine [monthly trends](scripts/07_change_over_time_analysis.sql), [cumulative sales](scripts/08_cumulative_analysis.sql) and [share of total](scripts/11_part_to_whole_analysis.sql). The star schema joins fact_sales to dim_products and dim_customers using their respective keys.
 
-- How are sales performing over time?
-- Which products generate the highest revenue and profit?
-- Which customer segments drive business growth?
-- What countries contribute most to revenue?
-- Which product lines are most profitable?
-- What is the overall business profitability?
+## Reproduce the analysis
 
----
+- **No database required.** Run `python verify.py` from this directory with Python 3 to verify keys, dates, totals and product coverage.
+- **Power BI Desktop.** Download the PBIX and open it locally. Check data source settings before refreshing. Compare the cleared report with the CSV checks above.
+- **SQL Server.** Use a disposable instance. [Initialization](scripts/00_init_database.sql) drops an existing DataWarehouseAnalytics database. Review it first. Put the checkout at `C:\sql\SQL_Data_Analytics_Project` on the SQL Server host or change the three import paths. The SQL Server service needs read access. Run 00 once, select DataWarehouseAnalytics, then run 01 through 13 in order. [Reconcile](scripts/14_reconcile.sql) against the table above.
 
-## Project Roadmap
+## Measure logic
 
-![Project Roadmap](docs/project_roadmap.png)
-
----
-
-## Technology Stack
-
-| Technology | Purpose |
-|------------|----------|
-| SQL Server | Data Warehouse & Analytics |
-| T-SQL | Data Exploration & Reporting |
-| Power Query | Data Cleaning & Transformation |
-| Power BI | Dashboard Development |
-| DAX | KPI Calculations |
-| GitHub | Version Control & Portfolio |
-
----
-
-## 📂 Project Structure
-
-```text
-SQL_Data_Analytics_Project/
-│
-├── PowerBI/
-│   └── dashboards/
-│       ├── SALES_DASHBOARD.pbix
-│       ├── customer_analysis_dashboard.pbix
-│       ├── executive_sales_analysis.png
-│       ├── product_performance_analysis.png
-│       └── placeholder
-│
-├── datasets/
-│   └── raw_data/
-│       ├── DataWarehouseAnalytics.bak
-│       ├── dim_customers.csv
-│       ├── dim_products.csv
-│       ├── fact_sales.csv
-│       └── placeholder
-│
-├── docs/
-│   └── project_roadmap.png
-│
-├── scripts/
-│   ├── 00_init_database.sql
-│   ├── 01_database_exploration.sql
-│   ├── 02_dimensions_exploration.sql
-│   ├── 03_date_range_exploration.sql
-│   ├── 04_measures_exploration.sql
-│   ├── 05_magnitude_analysis.sql
-│   ├── 06_ranking_analysis.sql
-│   ├── 07_change_over_time_analysis.sql
-│   ├── 08_cumulative_analysis.sql
-│   ├── 09_performance_analysis.sql
-│   ├── 10_data_segmentation.sql
-│   ├── 11_part_to_whole_analysis.sql
-│   ├── 12_report_customers.sql
-│   └── 13_report_products.sql
-│
-├── LICENSE
-└── README.md
+```dax
+Total Sales = SUM(fact_sales[sales_amount])
+Total Orders = DISTINCTCOUNT(fact_sales[order_number])
+Average Order Value = DIVIDE([Total Sales], [Total Orders])
+Total Product Cost = SUMX(fact_sales, fact_sales[quantity] * RELATED(dim_products[cost]))
+Gross Profit = [Total Sales] - [Total Product Cost]
+Gross Margin = DIVIDE([Gross Profit], [Total Sales])
 ```
 
----
+These equivalents assume an active many-to-one product relationship. Cost uses the catalog snapshot and excludes operating expenses. See the [warehouse project](https://github.com/kiran5814/SQL_Data_Warehouse_Project) for the upstream modeling approach.
 
-## ⭐ Data Model
-
-The project uses a dimensional model following data warehousing best practices.
-
-### Fact Table
-
-- fact_sales
-
-### Dimension Tables
-
-- dim_customers
-- dim_products
-
-### Model Type
-
-- Star Schema
 
 ---
 
-## 📊 SQL Analytics Implementation
-
-The SQL layer consists of multiple analytical modules:
-
-| Script | Purpose |
-|----------|----------|
-| 01_database_exploration.sql | Database exploration |
-| 02_dimensions_exploration.sql | Customer & Product analysis |
-| 03_date_range_exploration.sql | Date analysis |
-| 04_measures_exploration.sql | KPI calculations |
-| 05_magnitude_analysis.sql | Sales magnitude analysis |
-| 06_ranking_analysis.sql | Ranking insights |
-| 07_change_over_time_analysis.sql | Trend analysis |
-| 08_cumulative_analysis.sql | Running totals |
-| 09_performance_analysis.sql | Product performance |
-| 10_data_segmentation.sql | Customer segmentation |
-| 11_part_to_whole_analysis.sql | Contribution analysis |
-| 12_report_customers.sql | Customer reports |
-| 13_report_products.sql | Product reports |
-
----
-
-# 📈 Dashboard Pages
-
-## 1️⃣ Executive Sales Analysis
-
-![Executive Sales Analysis](PowerBI/dashboards/Executive_Sales_Analysis.png)
-
-### Key KPIs
-
-- Total Sales: $29.35M
-- Total Orders: 28K
-- Total Quantity Sold: 60K
-- Total Profit: $11.68M
-- Total Customers:18K
-
-### Analysis Included
-
-- Monthly Sales Trend
-- Total Sales By Category
-- Total Orders And Average Order Value by Quarter
-- Total Sales By Country
-- Total Sales By Country
-
----
-
-## 2️⃣ Customer Analysis Dashboard
-
-![Customer Analysis Dashboard](PowerBI/dashboards/Customer_Analysis_Dashboard.png)
-
-### Key KPIs
-
-- Total Customers: 18K
-- Average Sales Per Customer: 1.59K
-- Average Order Value: $1.06K
-- Repeat Customers: 7K
-### Analysis Included
-
-- Total Customers By Age Segment
-- Total Sales By Gender Marital
-- Top 10 Customers By Sales
-- Average Sales Per Customer By Country
-  
-
----
-
-## 3️⃣ Product Performance Analysis
-
-![Product Performance Analysis](PowerBI/dashboards/Product_Performance_Analysis.png)
-
-### Key KPIs
-
-- Total Products: 271
-- Profit: $11.68M
-- Profit Margin: 39.81%
-- Total Sales: $29.35M
-
-### Analysis Included
-
-- Category Performance
-- Profit Percentage of Top 5 Products
-- Total Sales By Product Line
-- Top 4 Sales By Product Category
-
----
-
-## 📐 Key DAX Measures
-
-```DAX
-Total Sales =
-SUM(fact_sales[sales_amount])
-```
-
-```DAX
-Total Orders =
-DISTINCTCOUNT(fact_sales[order_number])
-```
-
-```DAX
-Average Order Value =
-DIVIDE([Total Sales],[Total Orders])
-```
-
-```DAX
-Profit =
-[Total Sales] - [Total Product Cost]
-```
-
-```DAX
-Profit Margin % =
-DIVIDE([Profit],[Total Sales])
-```
-
----
-
-## 💡 Business Value Delivered
-
-This solution enables stakeholders to:
-
-- Monitor business performance through KPIs
-- Identify top-performing products
-- Analyze customer purchasing patterns
-- Track profitability across categories
-- Evaluate regional sales performance
-- Support strategic decision-making with data-driven insights
-
----
-
-## 🚀 Skills Demonstrated
-
-- SQL Server
-- T-SQL
-- Data Warehousing
-- Data Modeling
-- Power Query
-- DAX
-- Power BI
-- Dashboard Design
-- Customer Analytics
-- Product Analytics
-- Business Intelligence
-- Git & GitHub
-
----
-
-## Author
-
-**Kiran**
-
-Aspiring Data Analyst | SQL | Power BI | Excel | Data Visualization
-
-GitHub: https://github.com/kiran5814
-
-LinkedIn: Add your LinkedIn profile URL here
+**Katta Satya Chandra Kiran** · [Portfolio](https://kiran5814.github.io/) · [LinkedIn](https://www.linkedin.com/in/satya-chandra-kiran-katta-b49a84286)
